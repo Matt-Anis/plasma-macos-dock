@@ -53,7 +53,7 @@ PlasmaCore.ToolTipArea {
     readonly property bool isDividerTask: tasksRoot && tasksRoot.hasDivider && tasksRoot.firstUnpinnedIndex === index
     readonly property int dividerOffset: isDividerTask ? tasksRoot.dividerSpan : 0
 
-    z: inPopup ? 0 : Math.round(effectiveZoom * 100)
+    z: inPopup ? 0 : Math.round(effectiveZoom * 10)
 
     implicitHeight: inPopup
                     ? LayoutMetrics.preferredHeightInPopup()
@@ -68,10 +68,6 @@ PlasmaCore.ToolTipArea {
     Layout.fillHeight: false
     Layout.preferredWidth: implicitWidth + (!tasksRoot.vertical ? (extraSpan + dividerOffset) : 0)
     Layout.preferredHeight: implicitHeight + (tasksRoot.vertical ? (extraSpan + dividerOffset) : 0)
-    Layout.minimumWidth: Layout.preferredWidth
-    Layout.minimumHeight: Layout.preferredHeight
-    Layout.maximumWidth: Layout.preferredWidth
-    Layout.maximumHeight: Layout.preferredHeight
 
     required property var model
     required property int index
@@ -365,7 +361,16 @@ PlasmaCore.ToolTipArea {
     Connections {
         target: tasksModel
         ignoreUnknownSignals: true
-        function onDataChanged(): void {
+        function onDataChanged(topLeft, bottomRight): void {
+            if (topLeft && bottomRight) {
+                if (topLeft.parent && topLeft.parent.valid) {
+                    if (topLeft.parent.row !== task.index) {
+                        return;
+                    }
+                } else if (task.index < topLeft.row || task.index > bottomRight.row) {
+                    return;
+                }
+            }
             task.updateAttention();
         }
         function onAnyTaskDemandsAttentionChanged(): void {
@@ -762,10 +767,18 @@ PlasmaCore.ToolTipArea {
             return margin;
         }
 
+        readonly property int peakIconSize: (!task.inPopup && tasksRoot)
+            ? Math.max(tasksRoot.iconSize, Math.ceil(tasksRoot.iconSize * Math.max(1.0, tasksRoot.zoomMultiplier)))
+            : Math.max(1, width)
+
         Kirigami.Icon {
             id: icon
 
-            anchors.fill: parent
+            anchors.centerIn: parent
+            width: iconBox.peakIconSize
+            height: iconBox.peakIconSize
+            scale: iconBox.peakIconSize > 0 ? (iconBox.width / iconBox.peakIconSize) : 1.0
+            smooth: true
 
             active: task.highlighted
             enabled: true
@@ -795,12 +808,13 @@ PlasmaCore.ToolTipArea {
                     iconBox.anchors.topMargin: 0
                     iconBox.anchors.horizontalCenterOffset: (!tasksRoot.vertical && isDividerTask) ? Math.round(dividerOffset / 2) : 0
                     iconBox.anchors.verticalCenterOffset: (tasksRoot.vertical && isDividerTask) ? Math.round(dividerOffset / 2) : 0
-                    iconBox.width: Math.round(tasksRoot.iconSize * task.currentScale)
-                    iconBox.height: Math.round(tasksRoot.iconSize * task.currentScale)
                 }
             }
         ]
 
+        // Transform order in Qt Quick applies right-to-left: zoomScale scales the icon
+        // in local space around its dock-edge anchor first, then hoverTranslate and
+        // bounceTranslate apply exact unscaled pixel offsets in parent space.
         transform: [
             Translate {
                 id: bounceTranslate
@@ -811,6 +825,23 @@ PlasmaCore.ToolTipArea {
                 id: hoverTranslate
                 x: tasksRoot.vertical ? (tasksRoot.effectiveLocation === PlasmaCore.Types.LeftEdge ? task.currentHoverLift : -task.currentHoverLift) : 0
                 y: !tasksRoot.vertical ? (tasksRoot.effectiveLocation === PlasmaCore.Types.TopEdge ? task.currentHoverLift : -task.currentHoverLift) : 0
+            },
+            Scale {
+                id: zoomScale
+                xScale: task.inPopup ? 1.0 : task.currentScale
+                yScale: task.inPopup ? 1.0 : task.currentScale
+                origin.x: {
+                    if (!tasksRoot || !tasksRoot.vertical) {
+                        return iconBox.width / 2;
+                    }
+                    return tasksRoot.effectiveLocation === PlasmaCore.Types.LeftEdge ? 0 : iconBox.width;
+                }
+                origin.y: {
+                    if (!tasksRoot || tasksRoot.vertical) {
+                        return iconBox.height / 2;
+                    }
+                    return tasksRoot.effectiveLocation === PlasmaCore.Types.TopEdge ? 0 : iconBox.height;
+                }
             }
         ]
     }
