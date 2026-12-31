@@ -45,6 +45,7 @@ PlasmaExtras.Menu {
     onStatusChanged: {
         if (visualParent && get(TaskManager.AbstractTasksModel.LauncherUrlWithoutIcon).toString() !== "" && status === PlasmaExtras.Menu.Open) {
             activitiesDesktopsMenu.refresh();
+            activitiesLaunchersMenu.refresh();
 
         } else if (status === PlasmaExtras.Menu.Closed) {
             menu.destroy();
@@ -522,7 +523,7 @@ PlasmaExtras.Menu {
             target: activityInfo
 
             function onNumberOfRunningActivitiesChanged(): void {
-                activitiesDesktopsMenu.refresh()
+                activitiesLaunchersMenu.refresh()
             }
         }
 

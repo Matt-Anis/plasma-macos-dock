@@ -50,16 +50,18 @@ PlasmoidItem {
             return Plasmoid.location;
         }
         if (vertical) {
-            if (tasks.window && tasks.window.screen) {
-                const panelCenterX = tasks.window.x + tasks.window.width / 2;
-                const screenCenterX = (tasks.window.screen.virtualX || 0) + tasks.window.screen.width / 2;
+            const win = tasks.Window.window;
+            if (win && win.screen) {
+                const panelCenterX = win.x + win.width / 2;
+                const screenCenterX = (win.screen.virtualX || 0) + win.screen.width / 2;
                 return panelCenterX < screenCenterX ? PlasmaCore.Types.LeftEdge : PlasmaCore.Types.RightEdge;
             }
             return PlasmaCore.Types.LeftEdge;
         }
-        if (tasks.window && tasks.window.screen) {
-            const panelCenterY = tasks.window.y + tasks.window.height / 2;
-            const screenCenterY = (tasks.window.screen.virtualY || 0) + tasks.window.screen.height / 2;
+        const win = tasks.Window.window;
+        if (win && win.screen) {
+            const panelCenterY = win.y + win.height / 2;
+            const screenCenterY = (win.screen.virtualY || 0) + win.screen.height / 2;
             return panelCenterY < screenCenterY ? PlasmaCore.Types.TopEdge : PlasmaCore.Types.BottomEdge;
         }
         return PlasmaCore.Types.BottomEdge;
@@ -241,8 +243,9 @@ PlasmoidItem {
 
     readonly property real screenAvailableLength: {
         let fullLength = 0;
-        if (tasks.window && tasks.window.screen) {
-            fullLength = vertical ? tasks.window.screen.height : tasks.window.screen.width;
+        const win = tasks.Window.window;
+        if (win && win.screen) {
+            fullLength = vertical ? win.screen.height : win.screen.width;
         } else if (Plasmoid.containment && Plasmoid.containment.screenGeometry) {
             fullLength = vertical ? Plasmoid.containment.screenGeometry.height : Plasmoid.containment.screenGeometry.width;
         }
@@ -477,14 +480,14 @@ PlasmoidItem {
         return DBus.SessionBus.asyncCall({service: "org.kde.KWin.Effect.WindowView1", path: "/org/kde/KWin/Effect/WindowView1", iface: "org.kde.KWin.Effect.WindowView1", member: "activate", arguments: [winIds.map(s => String(s))], signature: "(as)"});
     }
 
-    function publishIconGeometries(taskItems: /*list<Item>*/var): void {
+    function publishIconGeometries(): void {
         if (TaskTools.taskManagerInstanceCount >= 2) {
             return;
         }
-        for (let i = 0; i < taskItems.length - 1; ++i) {
-            const task = taskItems[i];
+        for (let i = 0; i < taskRepeater.count; ++i) {
+            const task = taskRepeater.itemAt(i) as Task;
 
-            if (!task.model.IsLauncher && !task.model.IsStartup) {
+            if (task && task.model && !task.model.IsLauncher && !task.model.IsStartup) {
                 tasksModel.requestPublishDelegateGeometry(tasksModel.makeModelIndex(task.index),
                     backend.globalRect(task), task);
             }
@@ -601,6 +604,7 @@ PlasmoidItem {
         id: backend
 
         signal addLauncher(url url)
+        signal showAllPlaces()
 
         readonly property int none: 0
         readonly property int close: 1
@@ -610,15 +614,19 @@ PlasmoidItem {
         readonly property int bringToCurrentDesktop: 5
 
         function globalRect(item) {
-            if (!item || !item.window) {
+            if (!item) {
                 return Qt.rect(0, 0, 0, 0);
             }
-            const pt = item.mapToItem(null, 0, 0);
+            const pt = item.mapToGlobal(0, 0);
             return Qt.rect(pt.x, pt.y, item.width, item.height);
         }
 
         function isApplication(url) {
             return String(url).endsWith(".desktop");
+        }
+
+        function applicationCategories(launcherUrl) {
+            return [];
         }
 
         function tryDecodeApplicationsUrl(url) {
@@ -728,7 +736,7 @@ PlasmoidItem {
             repeat: false
 
             onTriggered: {
-                tasks.publishIconGeometries(taskList.children, tasks);
+                tasks.publishIconGeometries();
             }
         }
 
@@ -886,7 +894,7 @@ PlasmoidItem {
 
                 onAnimatingChanged: {
                     if (!animating) {
-                        tasks.publishIconGeometries(children, tasks);
+                        tasks.publishIconGeometries();
                     }
                 }
 
