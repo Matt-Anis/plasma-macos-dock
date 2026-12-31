@@ -158,6 +158,7 @@ PlasmoidItem {
     }
 
     Behavior on dockHoverProgress {
+        enabled: tasks.dragSource === null
         animation: tasks.zoomAnimationType === 1 ? dockSmoothAnim : dockSpringAnim
     }
 
@@ -193,6 +194,9 @@ PlasmoidItem {
     }
 
     function setHoverPosition(index: int, offsetRatio: real): void {
+        if (tasks.dragSource !== null) {
+            return;
+        }
         resetHoverTimer.stop();
         tasks.dockHoverProgress = 1.0;
         hoveredTaskIndex = index;
@@ -444,7 +448,12 @@ PlasmoidItem {
     signal requestLayout
 
     onDragSourceChanged: {
-        if (dragSource === null) {
+        if (dragSource !== null) {
+            resetHoverTimer.stop();
+            hoveredTaskIndex = -1;
+            continuousHoverPosition = -1.0;
+            dockHoverProgress = 0.0;
+        } else {
             tasksModel.syncLaunchers();
         }
     }

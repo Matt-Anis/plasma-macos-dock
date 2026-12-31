@@ -683,6 +683,7 @@ PlasmaCore.ToolTipArea {
         // Avoid repositioning delegate item after dragFinished
         DragHandler {
             id: dragHandler
+            target: null
             grabPermissions: PointerHandler.CanTakeOverFromHandlersOfDifferentType
 
             function setRequestedInhibitDnd(value: bool): void {
@@ -1051,6 +1052,9 @@ PlasmaCore.ToolTipArea {
     Component.onDestruction: {
         if (tasksRoot) {
             tasksRoot.clearHoveredTask(index);
+            if (tasksRoot.dragSource === task) {
+                tasksRoot.dragSource = null;
+            }
         }
         if (moveAnim.running && task.parent) {
             (task.parent as TaskList).animationsRunning -= 1;
