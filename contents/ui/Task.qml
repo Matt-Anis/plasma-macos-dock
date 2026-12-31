@@ -767,18 +767,11 @@ PlasmaCore.ToolTipArea {
             return margin;
         }
 
-        readonly property int peakIconSize: (!task.inPopup && tasksRoot)
-            ? Math.max(tasksRoot.iconSize, Math.ceil(tasksRoot.iconSize * Math.max(1.0, tasksRoot.zoomMultiplier)))
-            : Math.max(1, width)
-
         Kirigami.Icon {
             id: icon
 
-            anchors.centerIn: parent
-            width: iconBox.peakIconSize
-            height: iconBox.peakIconSize
-            scale: iconBox.peakIconSize > 0 ? (iconBox.width / iconBox.peakIconSize) : 1.0
-            smooth: true
+            anchors.fill: parent
+            roundToIconSize: false
 
             active: task.highlighted
             enabled: true
@@ -808,13 +801,12 @@ PlasmaCore.ToolTipArea {
                     iconBox.anchors.topMargin: 0
                     iconBox.anchors.horizontalCenterOffset: (!tasksRoot.vertical && isDividerTask) ? Math.round(dividerOffset / 2) : 0
                     iconBox.anchors.verticalCenterOffset: (tasksRoot.vertical && isDividerTask) ? Math.round(dividerOffset / 2) : 0
+                    iconBox.width: Math.round(tasksRoot.iconSize * task.currentScale)
+                    iconBox.height: Math.round(tasksRoot.iconSize * task.currentScale)
                 }
             }
         ]
 
-        // Transform order in Qt Quick applies right-to-left: zoomScale scales the icon
-        // in local space around its dock-edge anchor first, then hoverTranslate and
-        // bounceTranslate apply exact unscaled pixel offsets in parent space.
         transform: [
             Translate {
                 id: bounceTranslate
@@ -825,23 +817,6 @@ PlasmaCore.ToolTipArea {
                 id: hoverTranslate
                 x: tasksRoot.vertical ? (tasksRoot.effectiveLocation === PlasmaCore.Types.LeftEdge ? task.currentHoverLift : -task.currentHoverLift) : 0
                 y: !tasksRoot.vertical ? (tasksRoot.effectiveLocation === PlasmaCore.Types.TopEdge ? task.currentHoverLift : -task.currentHoverLift) : 0
-            },
-            Scale {
-                id: zoomScale
-                xScale: task.inPopup ? 1.0 : task.currentScale
-                yScale: task.inPopup ? 1.0 : task.currentScale
-                origin.x: {
-                    if (!tasksRoot || !tasksRoot.vertical) {
-                        return iconBox.width / 2;
-                    }
-                    return tasksRoot.effectiveLocation === PlasmaCore.Types.LeftEdge ? 0 : iconBox.width;
-                }
-                origin.y: {
-                    if (!tasksRoot || tasksRoot.vertical) {
-                        return iconBox.height / 2;
-                    }
-                    return tasksRoot.effectiveLocation === PlasmaCore.Types.TopEdge ? 0 : iconBox.height;
-                }
             }
         ]
     }

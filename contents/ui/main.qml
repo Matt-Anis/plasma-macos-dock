@@ -137,17 +137,7 @@ PlasmoidItem {
 
     property int hoveredTaskIndex: -1
     property real continuousHoverPosition: -1.0
-    property bool smoothHoverGlide: false
     property real dockHoverProgress: 0.0
-
-    Behavior on continuousHoverPosition {
-        enabled: tasks.smoothHoverGlide && tasks.dragSource === null
-        SpringAnimation {
-            spring: 38
-            damping: 0.92
-            epsilon: 0.002
-        }
-    }
 
     SpringAnimation {
         id: dockSpringAnim
@@ -173,7 +163,6 @@ PlasmoidItem {
 
     onDockHoverProgressChanged: {
         if (dockHoverProgress <= 0.0) {
-            smoothHoverGlide = false;
             continuousHoverPosition = -1.0;
             hoveredTaskIndex = -1;
         }
@@ -208,18 +197,10 @@ PlasmoidItem {
             return;
         }
         resetHoverTimer.stop();
-        const clampedOffset = Math.max(-0.5, Math.min(0.5, offsetRatio));
-        const targetPos = index + clampedOffset;
-        if (continuousHoverPosition < -0.5) {
-            smoothHoverGlide = false;
-            continuousHoverPosition = targetPos;
-            smoothHoverGlide = true;
-        } else {
-            smoothHoverGlide = true;
-            continuousHoverPosition = targetPos;
-        }
         tasks.dockHoverProgress = 1.0;
         hoveredTaskIndex = index;
+        const clampedOffset = Math.max(-0.5, Math.min(0.5, offsetRatio));
+        continuousHoverPosition = index + clampedOffset;
     }
 
     function setHoveredTask(index: int): void {
@@ -469,7 +450,6 @@ PlasmoidItem {
     onDragSourceChanged: {
         if (dragSource !== null) {
             resetHoverTimer.stop();
-            smoothHoverGlide = false;
             hoveredTaskIndex = -1;
             continuousHoverPosition = -1.0;
             dockHoverProgress = 0.0;
@@ -733,7 +713,6 @@ PlasmoidItem {
 
             onCurrentActivityChanged: {
                 resetHoverTimer.stop();
-                tasks.smoothHoverGlide = false;
                 tasks.hoveredTaskIndex = -1;
                 tasks.continuousHoverPosition = -1.0;
                 tasks.dockHoverProgress = 0.0;
