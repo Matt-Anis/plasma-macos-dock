@@ -53,7 +53,7 @@ PlasmaCore.ToolTipArea {
     readonly property bool isDividerTask: tasksRoot && tasksRoot.hasDivider && tasksRoot.firstUnpinnedIndex === index
     readonly property int dividerOffset: isDividerTask ? tasksRoot.dividerSpan : 0
 
-    z: inPopup ? 0 : Math.round(effectiveZoom * 100)
+    z: inPopup ? 0 : Math.round(effectiveZoom * 10)
 
     implicitHeight: inPopup
                     ? LayoutMetrics.preferredHeightInPopup()
@@ -62,17 +62,12 @@ PlasmaCore.ToolTipArea {
                     ? LayoutMetrics.preferredMaxWidth()
                     : tasksRoot.iconSize
 
-    width: Layout.preferredWidth
-    height: Layout.preferredHeight
-
+    Layout.column: (!inPopup && tasksRoot) ? (tasksRoot.vertical ? 0 : index) : 0
+    Layout.row: (!inPopup && tasksRoot) ? (tasksRoot.vertical ? index : 0) : 0
     Layout.fillWidth: false
     Layout.fillHeight: false
     Layout.preferredWidth: implicitWidth + (!tasksRoot.vertical ? (extraSpan + dividerOffset) : 0)
     Layout.preferredHeight: implicitHeight + (tasksRoot.vertical ? (extraSpan + dividerOffset) : 0)
-    Layout.minimumWidth: Layout.preferredWidth
-    Layout.minimumHeight: Layout.preferredHeight
-    Layout.maximumWidth: Layout.preferredWidth
-    Layout.maximumHeight: Layout.preferredHeight
 
     required property var model
     required property int index
@@ -366,7 +361,16 @@ PlasmaCore.ToolTipArea {
     Connections {
         target: tasksModel
         ignoreUnknownSignals: true
-        function onDataChanged(): void {
+        function onDataChanged(topLeft, bottomRight): void {
+            if (topLeft && bottomRight) {
+                if (topLeft.parent && topLeft.parent.valid) {
+                    if (topLeft.parent.row !== task.index) {
+                        return;
+                    }
+                } else if (task.index < topLeft.row || task.index > bottomRight.row) {
+                    return;
+                }
+            }
             task.updateAttention();
         }
         function onAnyTaskDemandsAttentionChanged(): void {
@@ -574,8 +578,8 @@ PlasmaCore.ToolTipArea {
                 : ((tasksRoot.effectiveLocation === PlasmaCore.Types.RightEdge) ? -(tasksRoot ? tasksRoot.horizontalPadding : 8) : 0)
         }
 
-        width: tasksRoot.vertical ? (parent.width + (tasksRoot ? tasksRoot.horizontalPadding : 8) + task.maxElevatedReach) : (parent.width + task.halfSpacing * 2)
-        height: !tasksRoot.vertical ? (parent.height + (tasksRoot ? tasksRoot.verticalPadding : 8) + task.maxElevatedReach) : (parent.height + task.halfSpacing * 2)
+        width: tasksRoot.vertical ? (parent.width + (tasksRoot ? tasksRoot.horizontalPadding : 8) + task.maxElevatedReach) : undefined
+        height: !tasksRoot.vertical ? (parent.height + (tasksRoot ? tasksRoot.verticalPadding : 8) + task.maxElevatedReach) : undefined
 
         HoverHandler {
             id: taskHoverHandler
@@ -588,9 +592,10 @@ PlasmaCore.ToolTipArea {
         }
 
         TapHandler {
+            id: hoverLeftTapHandler
             acceptedButtons: Qt.LeftButton
             enabled: !task.inPopup
-            onTapped: (eventPoint, button) => leftTapHandler.leftClick()
+            onTapped: (eventPoint, button) => leftTapHandler.leftClick(hoverLeftTapHandler.point.modifiers)
         }
 
         TapHandler {
@@ -620,13 +625,13 @@ PlasmaCore.ToolTipArea {
         id: leftTapHandler
         acceptedButtons: Qt.LeftButton
         enabled: task.inPopup
-        onTapped: (eventPoint, button) => leftClick()
+        onTapped: (eventPoint, button) => leftClick(leftTapHandler.point.modifiers)
 
-        function leftClick(): void {
+        function leftClick(modifiers = 0): void {
             if (task.active) {
                 task.hideToolTip();
             }
-            TaskTools.activateTask(modelIndex(), model, point.modifiers, task, Plasmoid, tasksRoot, effectWatcher.registered);
+            TaskTools.activateTask(modelIndex(), model, modifiers, task, Plasmoid, tasksRoot, effectWatcher.registered);
         }
     }
 
@@ -683,6 +688,7 @@ PlasmaCore.ToolTipArea {
         // Avoid repositioning delegate item after dragFinished
         DragHandler {
             id: dragHandler
+            target: null
             grabPermissions: PointerHandler.CanTakeOverFromHandlersOfDifferentType
 
             function setRequestedInhibitDnd(value: bool): void {
@@ -700,21 +706,16 @@ PlasmaCore.ToolTipArea {
 
             onActiveChanged: {
                 if (active) {
-                    icon.grabToImage(result => {
-                        if (!dragHandler.active) {
-                            // BUG 466675 grabToImage is async, so avoid updating dragSource when active is false
-                            return;
-                        }
-                        setRequestedInhibitDnd(true);
-                        tasksRoot.dragSource = task;
-                        dragHelper.Drag.imageSource = result.url;
-                        dragHelper.Drag.mimeData = {
-                            "text/x-orgkdeplasmataskmanager_taskurl": backend.tryDecodeApplicationsUrl(model.LauncherUrlWithoutIcon).toString(),
-                            [model.MimeType]: model.MimeData,
-                            "application/x-orgkdeplasmataskmanager_taskbuttonitem": model.MimeData,
-                        };
-                        dragHelper.Drag.active = dragHandler.active;
-                    });
+                    task.hideImmediately();
+                    setRequestedInhibitDnd(true);
+                    tasksRoot.dragSource = task;
+                    dragHelper.Drag.imageSource = "";
+                    dragHelper.Drag.mimeData = {
+                        "text/x-orgkdeplasmataskmanager_taskurl": backend.tryDecodeApplicationsUrl(model.LauncherUrlWithoutIcon).toString(),
+                        [model.MimeType]: model.MimeData,
+                        "application/x-orgkdeplasmataskmanager_taskbuttonitem": model.MimeData,
+                    };
+                    dragHelper.Drag.active = true;
                 } else {
                     setRequestedInhibitDnd(false);
                     dragHelper.Drag.active = false;
@@ -770,6 +771,7 @@ PlasmaCore.ToolTipArea {
             id: icon
 
             anchors.fill: parent
+            roundToIconSize: false
 
             active: task.highlighted
             enabled: true
@@ -1049,7 +1051,13 @@ PlasmaCore.ToolTipArea {
         completed = true;
     }
     Component.onDestruction: {
-        if (moveAnim.running) {
+        if (tasksRoot) {
+            tasksRoot.clearHoveredTask(index);
+            if (tasksRoot.dragSource === task) {
+                tasksRoot.dragSource = null;
+            }
+        }
+        if (moveAnim.running && task.parent) {
             (task.parent as TaskList).animationsRunning -= 1;
         }
     }

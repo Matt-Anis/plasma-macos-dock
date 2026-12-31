@@ -37,42 +37,52 @@ DropArea {
             return;
         }
 
+        const targetPos = dropArea.mapToItem(target, event.x, event.y);
+
         let above;
         if (isGroupDialog) {
-            above = target.itemAt(event.x, event.y);
+            above = target.itemAt(targetPos.x, targetPos.y);
         } else {
-            above = target.childAt(event.x, event.y);
+            above = target.childAt(targetPos.x, targetPos.y);
+            if (!above && target.width > 0 && target.height > 0) {
+                const clampedX = Math.max(1, Math.min(target.width - 1, targetPos.x));
+                const clampedY = Math.max(1, Math.min(target.height - 1, targetPos.y));
+                if (tasks.vertical) {
+                    if (targetPos.y >= 0 && targetPos.y <= target.height) {
+                        above = target.childAt(clampedX, targetPos.y);
+                    }
+                } else {
+                    if (targetPos.x >= 0 && targetPos.x <= target.width) {
+                        above = target.childAt(targetPos.x, clampedY);
+                    }
+                }
+            }
         }
 
-        if (!above) {
+        if (!above || above.index === undefined || !above.model) {
             hoveredItem = null;
             activationTimer.stop();
 
             return;
         }
 
-        // If we're mixing launcher tasks with other tasks and are moving
-        // a (small) launcher task across a non-launcher task, don't allow
-        // the latter to be the move target twice in a row for a while, as
-        // it will naturally be moved underneath the cursor as result of the
-        // initial move, due to being far larger than the launcher delegate.
-        // TODO: This restriction (minus the timer, which improves things)
-        // has been proven out in the EITM fork, but could be improved later
-        // by tracking the cursor movement vector and allowing the drag if
-        // the movement direction has reversed, establishing user intent to
-        // move back.
-        if (!Plasmoid.configuration.separateLaunchers
-                && tasks.dragSource?.model.IsLauncher
-                && !above.model.IsLauncher
-                && above === ignoredItem) {
+        // Prevent rapid back-and-forth swap oscillation when moving across items
+        // of differing widths (e.g. divider task or variable-width delegates).
+        if (above === ignoredItem) {
             return;
-        } else {
+        } else if (above !== tasks.dragSource) {
             ignoredItem = null;
         }
 
         if (tasksModel.sortMode === TaskManager.TasksModel.SortManual && tasks.dragSource) {
             // Reject drags between different TaskList instances.
             if (tasks.dragSource.parent !== above.parent) {
+                return;
+            }
+
+            // When launchers and windows are separated, don't repeatedly invoke
+            // invalid moves across the pinned/unpinned boundary.
+            if (!isGroupDialog && tasksModel.separateLaunchers && tasks.dragSource.isPinned !== above.isPinned) {
                 return;
             }
 
@@ -134,7 +144,7 @@ DropArea {
         id: ignoreItemTimer
 
         repeat: false
-        interval: 750
+        interval: 250
 
         onTriggered: {
             dropArea.ignoredItem = null;
@@ -177,7 +187,26 @@ DropArea {
                 rotation += 15;
                 increment--;
             }
-            const anchor = dropArea.target.childAt(event.x, event.y);
+            const targetPos = dropArea.mapToItem(dropArea.target, event.x, event.y);
+            let anchor = isGroupDialog
+                ? dropArea.target.itemAt(targetPos.x, targetPos.y)
+                : dropArea.target.childAt(targetPos.x, targetPos.y);
+            if (!anchor && !isGroupDialog && dropArea.target.width > 0 && dropArea.target.height > 0) {
+                const clampedX = Math.max(1, Math.min(dropArea.target.width - 1, targetPos.x));
+                const clampedY = Math.max(1, Math.min(dropArea.target.height - 1, targetPos.y));
+                if (tasks.vertical) {
+                    if (targetPos.y >= 0 && targetPos.y <= dropArea.target.height) {
+                        anchor = dropArea.target.childAt(clampedX, targetPos.y);
+                    }
+                } else {
+                    if (targetPos.x >= 0 && targetPos.x <= dropArea.target.width) {
+                        anchor = dropArea.target.childAt(targetPos.x, clampedY);
+                    }
+                }
+            }
+            if (anchor && !anchor.model) {
+                anchor = null;
+            }
             if (Plasmoid.configuration.wheelEnabled === 3) {
                 const loudest = anchor?.audioStreams?.reduce((loudest, stream) => Math.max(loudest, stream.volume), 0)
                 const step = (pulseAudio.item.normalVolume - pulseAudio.item.minimalVolume) * pulseAudio.item.globalConfig.volumeStep / 100;

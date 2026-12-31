@@ -30,7 +30,7 @@ void DockBlurItem::setBlurEnabled(bool enabled)
     if (m_blurEnabled != enabled) {
         m_blurEnabled = enabled;
         Q_EMIT blurEnabledChanged();
-        updateBlurRegion();
+        scheduleBlurUpdate();
     }
 }
 
@@ -45,7 +45,7 @@ void DockBlurItem::setCornerRadius(qreal radius)
         m_cornerRadius = radius;
         Q_EMIT cornerRadiusChanged();
         m_lastAppliedRect = QRect(); // force region recalculation
-        updateBlurRegion();
+        scheduleBlurUpdate();
     }
 }
 
@@ -60,7 +60,7 @@ void DockBlurItem::setSaturation(qreal val)
         m_saturation = val;
         Q_EMIT saturationChanged();
         m_lastAppliedRect = QRect();
-        updateBlurRegion();
+        scheduleBlurUpdate();
     }
 }
 
@@ -75,7 +75,7 @@ void DockBlurItem::setContrast(qreal val)
         m_contrast = val;
         Q_EMIT contrastChanged();
         m_lastAppliedRect = QRect();
-        updateBlurRegion();
+        scheduleBlurUpdate();
     }
 }
 
@@ -90,7 +90,7 @@ void DockBlurItem::setIntensity(qreal val)
         m_intensity = val;
         Q_EMIT intensityChanged();
         m_lastAppliedRect = QRect();
-        updateBlurRegion();
+        scheduleBlurUpdate();
     }
 }
 
@@ -103,12 +103,12 @@ void DockBlurItem::itemChange(ItemChange change, const ItemChangeData &value)
         }
         m_trackedWindow = window();
         if (m_trackedWindow) {
-            connect(m_trackedWindow.data(), &QWindow::visibleChanged, this, &DockBlurItem::updateBlurRegion);
-            connect(m_trackedWindow.data(), &QQuickWindow::beforeRendering, this, &DockBlurItem::updateBlurRegion);
-            updateBlurRegion();
+            connect(m_trackedWindow.data(), &QWindow::visibleChanged, this, &DockBlurItem::scheduleBlurUpdate);
+            connect(m_trackedWindow.data(), &QQuickWindow::afterAnimating, this, &DockBlurItem::scheduleBlurUpdate);
+            scheduleBlurUpdate();
         }
     } else if (change == ItemVisibleHasChanged) {
-        updateBlurRegion();
+        scheduleBlurUpdate();
     }
     QQuickItem::itemChange(change, value);
 }
@@ -116,6 +116,16 @@ void DockBlurItem::itemChange(ItemChange change, const ItemChangeData &value)
 void DockBlurItem::geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry)
 {
     QQuickItem::geometryChange(newGeometry, oldGeometry);
+    scheduleBlurUpdate();
+}
+
+void DockBlurItem::scheduleBlurUpdate()
+{
+    polish();
+}
+
+void DockBlurItem::updatePolish()
+{
     updateBlurRegion();
 }
 

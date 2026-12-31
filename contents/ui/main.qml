@@ -50,16 +50,18 @@ PlasmoidItem {
             return Plasmoid.location;
         }
         if (vertical) {
-            if (tasks.window && tasks.window.screen) {
-                const panelCenterX = tasks.window.x + tasks.window.width / 2;
-                const screenCenterX = (tasks.window.screen.virtualX || 0) + tasks.window.screen.width / 2;
+            const win = tasks.Window.window;
+            if (win && win.screen) {
+                const panelCenterX = win.x + win.width / 2;
+                const screenCenterX = (win.screen.virtualX || 0) + win.screen.width / 2;
                 return panelCenterX < screenCenterX ? PlasmaCore.Types.LeftEdge : PlasmaCore.Types.RightEdge;
             }
             return PlasmaCore.Types.LeftEdge;
         }
-        if (tasks.window && tasks.window.screen) {
-            const panelCenterY = tasks.window.y + tasks.window.height / 2;
-            const screenCenterY = (tasks.window.screen.virtualY || 0) + tasks.window.screen.height / 2;
+        const win = tasks.Window.window;
+        if (win && win.screen) {
+            const panelCenterY = win.y + win.height / 2;
+            const screenCenterY = (win.screen.virtualY || 0) + win.screen.height / 2;
             return panelCenterY < screenCenterY ? PlasmaCore.Types.TopEdge : PlasmaCore.Types.BottomEdge;
         }
         return PlasmaCore.Types.BottomEdge;
@@ -97,9 +99,6 @@ PlasmoidItem {
     readonly property int elevation: Plasmoid.configuration.elevation !== undefined
         ? Plasmoid.configuration.elevation
         : 8
-    readonly property bool autoAdjustPanelThickness: Plasmoid.configuration.autoAdjustPanelThickness !== undefined
-        ? Plasmoid.configuration.autoAdjustPanelThickness
-        : true
     readonly property int containerBackgroundType: Plasmoid.configuration.containerBackgroundType !== undefined
         ? Plasmoid.configuration.containerBackgroundType
         : 0
@@ -158,6 +157,7 @@ PlasmoidItem {
     }
 
     Behavior on dockHoverProgress {
+        enabled: tasks.dragSource === null
         animation: tasks.zoomAnimationType === 1 ? dockSmoothAnim : dockSpringAnim
     }
 
@@ -193,6 +193,9 @@ PlasmoidItem {
     }
 
     function setHoverPosition(index: int, offsetRatio: real): void {
+        if (tasks.dragSource !== null) {
+            return;
+        }
         resetHoverTimer.stop();
         tasks.dockHoverProgress = 1.0;
         hoveredTaskIndex = index;
@@ -216,7 +219,14 @@ PlasmoidItem {
 
     readonly property int dividerSpan: 16
 
+    property int modelRevision: 0
+
     readonly property int firstUnpinnedIndex: {
+        // Touch reactive properties so the divider updates on activity switches,
+        // launcher changes, and manual reordering.
+        const _rev = modelRevision;
+        const _act = activityInfo.currentActivity;
+        const _launchers = tasksModel.launcherList;
         for (let i = 0; i < taskRepeater.count; ++i) {
             const item = taskRepeater.itemAt(i) as Task;
             if (item && item.model && !item.isPinned) {
@@ -230,8 +240,9 @@ PlasmoidItem {
 
     readonly property real screenAvailableLength: {
         let fullLength = 0;
-        if (tasks.window && tasks.window.screen) {
-            fullLength = vertical ? tasks.window.screen.height : tasks.window.screen.width;
+        const win = tasks.Window.window;
+        if (win && win.screen) {
+            fullLength = vertical ? win.screen.height : win.screen.width;
         } else if (Plasmoid.containment && Plasmoid.containment.screenGeometry) {
             fullLength = vertical ? Plasmoid.containment.screenGeometry.height : Plasmoid.containment.screenGeometry.width;
         }
@@ -285,11 +296,19 @@ PlasmoidItem {
         if (!zoomEnabled) {
             return 1.0;
         }
-        if (iconSize >= preferredIconSize || preferredIconSize <= 16) {
-            return configuredZoomMultiplier;
+        let targetZoom = configuredZoomMultiplier;
+        if (iconSize < preferredIconSize && preferredIconSize > 16) {
+            const shrinkRatio = preferredIconSize / Math.max(1, iconSize);
+            targetZoom = configuredZoomMultiplier * Math.pow(shrinkRatio, 0.75);
         }
-        const shrinkRatio = preferredIconSize / Math.max(1, iconSize);
-        return configuredZoomMultiplier * Math.pow(shrinkRatio, 0.75);
+        // Cap magnification so the expanded dock never overflows screenAvailableLength / panel bounds
+        if (tasksCount > 0 && zoomFactorSum > 0) {
+            const pad = vertical ? (verticalPadding * 2) : (horizontalPadding * 2);
+            const remainingForZoom = screenAvailableLength - tasksLength - pad - 24;
+            const maxSafeZoom = 1.0 + Math.max(0, remainingForZoom) / (Math.max(1, iconSize) * zoomFactorSum);
+            return Math.max(1.0, Math.min(targetZoom, maxSafeZoom));
+        }
+        return targetZoom;
     }
 
     readonly property real zoomSpanFactor: zoomEnabled
@@ -429,7 +448,12 @@ PlasmoidItem {
     signal requestLayout
 
     onDragSourceChanged: {
-        if (dragSource === null) {
+        if (dragSource !== null) {
+            resetHoverTimer.stop();
+            hoveredTaskIndex = -1;
+            continuousHoverPosition = -1.0;
+            dockHoverProgress = 0.0;
+        } else {
             tasksModel.syncLaunchers();
         }
     }
@@ -453,14 +477,14 @@ PlasmoidItem {
         return DBus.SessionBus.asyncCall({service: "org.kde.KWin.Effect.WindowView1", path: "/org/kde/KWin/Effect/WindowView1", iface: "org.kde.KWin.Effect.WindowView1", member: "activate", arguments: [winIds.map(s => String(s))], signature: "(as)"});
     }
 
-    function publishIconGeometries(taskItems: /*list<Item>*/var): void {
+    function publishIconGeometries(): void {
         if (TaskTools.taskManagerInstanceCount >= 2) {
             return;
         }
-        for (let i = 0; i < taskItems.length - 1; ++i) {
-            const task = taskItems[i];
+        for (let i = 0; i < taskRepeater.count; ++i) {
+            const task = taskRepeater.itemAt(i) as Task;
 
-            if (!task.model.IsLauncher && !task.model.IsStartup) {
+            if (task && task.model && !task.model.IsLauncher && !task.model.IsStartup) {
                 tasksModel.requestPublishDelegateGeometry(tasksModel.makeModelIndex(task.index),
                     backend.globalRect(task), task);
             }
@@ -518,7 +542,13 @@ PlasmoidItem {
 
         onLauncherListChanged: {
             Plasmoid.configuration.launchers = launcherList;
+            tasks.modelRevision += 1;
         }
+
+        onRowsInserted: tasks.modelRevision += 1
+        onRowsRemoved: tasks.modelRevision += 1
+        onRowsMoved: tasks.modelRevision += 1
+        onModelReset: tasks.modelRevision += 1
 
         onGroupingAppIdBlacklistChanged: {
             Plasmoid.configuration.groupingAppIdBlacklist = groupingAppIdBlacklist;
@@ -571,6 +601,7 @@ PlasmoidItem {
         id: backend
 
         signal addLauncher(url url)
+        signal showAllPlaces()
 
         readonly property int none: 0
         readonly property int close: 1
@@ -580,15 +611,19 @@ PlasmoidItem {
         readonly property int bringToCurrentDesktop: 5
 
         function globalRect(item) {
-            if (!item || !item.window) {
+            if (!item) {
                 return Qt.rect(0, 0, 0, 0);
             }
-            const pt = item.mapToItem(null, 0, 0);
+            const pt = item.mapToGlobal(0, 0);
             return Qt.rect(pt.x, pt.y, item.width, item.height);
         }
 
         function isApplication(url) {
             return String(url).endsWith(".desktop");
+        }
+
+        function applicationCategories(launcherUrl) {
+            return [];
         }
 
         function tryDecodeApplicationsUrl(url) {
@@ -675,6 +710,14 @@ PlasmoidItem {
         TaskManager.ActivityInfo {
             id: activityInfo
             readonly property string nullUuid: "00000000-0000-0000-0000-000000000000"
+
+            onCurrentActivityChanged: {
+                resetHoverTimer.stop();
+                tasks.hoveredTaskIndex = -1;
+                tasks.continuousHoverPosition = -1.0;
+                tasks.dockHoverProgress = 0.0;
+                tasks.modelRevision += 1;
+            }
         }
 
         Loader {
@@ -690,7 +733,7 @@ PlasmoidItem {
             repeat: false
 
             onTriggered: {
-                tasks.publishIconGeometries(taskList.children, tasks);
+                tasks.publishIconGeometries();
             }
         }
 
@@ -848,7 +891,7 @@ PlasmoidItem {
 
                 onAnimatingChanged: {
                     if (!animating) {
-                        tasks.publishIconGeometries(children, tasks);
+                        tasks.publishIconGeometries();
                     }
                 }
 
@@ -869,7 +912,17 @@ PlasmoidItem {
     readonly property bool supportsLaunchers: true
 
     function hasLauncher(url: url): bool {
-        return tasksModel.launcherPosition(url) !== -1;
+        // Touch reactive properties so bindings re-evaluate on launcher/activity changes
+        const _launchers = tasksModel.launcherList;
+        const currentAct = activityInfo.currentActivity;
+        if (tasksModel.launcherPosition(url) === -1) {
+            return false;
+        }
+        const acts = tasksModel.launcherActivities(url);
+        if (!acts || acts.length === 0) {
+            return true;
+        }
+        return acts.some(a => a === currentAct || a === activityInfo.nullUuid);
     }
 
     function addLauncher(url: url): void {

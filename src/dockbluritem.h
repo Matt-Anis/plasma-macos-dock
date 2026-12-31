@@ -52,11 +52,13 @@ Q_SIGNALS:
 protected:
     void itemChange(ItemChange change, const ItemChangeData &value) override;
     void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
+    void updatePolish() override;
 
 public Q_SLOTS:
     void updateBlurRegion();
 
 private:
+    void scheduleBlurUpdate();
     void clearBlurRegion();
 
     bool m_blurEnabled = true;

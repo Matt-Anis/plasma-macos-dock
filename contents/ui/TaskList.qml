@@ -23,8 +23,8 @@ GridLayout {
 
     property bool vertical: false
 
-    rows: vertical ? count : 1
-    columns: vertical ? 1 : count
+    rows: vertical ? Math.max(1, count) : 1
+    columns: vertical ? 1 : Math.max(1, count)
 
     rowSpacing: vertical ? iconSpacing : 0
     columnSpacing: vertical ? 0 : iconSpacing
