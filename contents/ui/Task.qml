@@ -62,9 +62,8 @@ PlasmaCore.ToolTipArea {
                     ? LayoutMetrics.preferredMaxWidth()
                     : tasksRoot.iconSize
 
-    width: Layout.preferredWidth
-    height: Layout.preferredHeight
-
+    Layout.column: (!inPopup && tasksRoot) ? (tasksRoot.vertical ? 0 : index) : 0
+    Layout.row: (!inPopup && tasksRoot) ? (tasksRoot.vertical ? index : 0) : 0
     Layout.fillWidth: false
     Layout.fillHeight: false
     Layout.preferredWidth: implicitWidth + (!tasksRoot.vertical ? (extraSpan + dividerOffset) : 0)
@@ -574,8 +573,8 @@ PlasmaCore.ToolTipArea {
                 : ((tasksRoot.effectiveLocation === PlasmaCore.Types.RightEdge) ? -(tasksRoot ? tasksRoot.horizontalPadding : 8) : 0)
         }
 
-        width: tasksRoot.vertical ? (parent.width + (tasksRoot ? tasksRoot.horizontalPadding : 8) + task.maxElevatedReach) : (parent.width + task.halfSpacing * 2)
-        height: !tasksRoot.vertical ? (parent.height + (tasksRoot ? tasksRoot.verticalPadding : 8) + task.maxElevatedReach) : (parent.height + task.halfSpacing * 2)
+        width: tasksRoot.vertical ? (parent.width + (tasksRoot ? tasksRoot.horizontalPadding : 8) + task.maxElevatedReach) : undefined
+        height: !tasksRoot.vertical ? (parent.height + (tasksRoot ? tasksRoot.verticalPadding : 8) + task.maxElevatedReach) : undefined
 
         HoverHandler {
             id: taskHoverHandler
@@ -588,9 +587,10 @@ PlasmaCore.ToolTipArea {
         }
 
         TapHandler {
+            id: hoverLeftTapHandler
             acceptedButtons: Qt.LeftButton
             enabled: !task.inPopup
-            onTapped: (eventPoint, button) => leftTapHandler.leftClick()
+            onTapped: (eventPoint, button) => leftTapHandler.leftClick(hoverLeftTapHandler.point.modifiers)
         }
 
         TapHandler {
@@ -620,13 +620,13 @@ PlasmaCore.ToolTipArea {
         id: leftTapHandler
         acceptedButtons: Qt.LeftButton
         enabled: task.inPopup
-        onTapped: (eventPoint, button) => leftClick()
+        onTapped: (eventPoint, button) => leftClick(leftTapHandler.point.modifiers)
 
-        function leftClick(): void {
+        function leftClick(modifiers = 0): void {
             if (task.active) {
                 task.hideToolTip();
             }
-            TaskTools.activateTask(modelIndex(), model, point.modifiers, task, Plasmoid, tasksRoot, effectWatcher.registered);
+            TaskTools.activateTask(modelIndex(), model, modifiers, task, Plasmoid, tasksRoot, effectWatcher.registered);
         }
     }
 
@@ -1049,7 +1049,10 @@ PlasmaCore.ToolTipArea {
         completed = true;
     }
     Component.onDestruction: {
-        if (moveAnim.running) {
+        if (tasksRoot) {
+            tasksRoot.clearHoveredTask(index);
+        }
+        if (moveAnim.running && task.parent) {
             (task.parent as TaskList).animationsRunning -= 1;
         }
     }

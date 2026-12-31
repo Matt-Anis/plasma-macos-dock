@@ -216,7 +216,14 @@ PlasmoidItem {
 
     readonly property int dividerSpan: 16
 
+    property int modelRevision: 0
+
     readonly property int firstUnpinnedIndex: {
+        // Touch reactive properties so the divider updates on activity switches,
+        // launcher changes, and manual reordering.
+        const _rev = modelRevision;
+        const _act = activityInfo.currentActivity;
+        const _launchers = tasksModel.launcherList;
         for (let i = 0; i < taskRepeater.count; ++i) {
             const item = taskRepeater.itemAt(i) as Task;
             if (item && item.model && !item.isPinned) {
@@ -285,11 +292,19 @@ PlasmoidItem {
         if (!zoomEnabled) {
             return 1.0;
         }
-        if (iconSize >= preferredIconSize || preferredIconSize <= 16) {
-            return configuredZoomMultiplier;
+        let targetZoom = configuredZoomMultiplier;
+        if (iconSize < preferredIconSize && preferredIconSize > 16) {
+            const shrinkRatio = preferredIconSize / Math.max(1, iconSize);
+            targetZoom = configuredZoomMultiplier * Math.pow(shrinkRatio, 0.75);
         }
-        const shrinkRatio = preferredIconSize / Math.max(1, iconSize);
-        return configuredZoomMultiplier * Math.pow(shrinkRatio, 0.75);
+        // Cap magnification so the expanded dock never overflows screenAvailableLength / panel bounds
+        if (tasksCount > 0 && zoomFactorSum > 0) {
+            const pad = vertical ? (verticalPadding * 2) : (horizontalPadding * 2);
+            const remainingForZoom = screenAvailableLength - tasksLength - pad - 24;
+            const maxSafeZoom = 1.0 + Math.max(0, remainingForZoom) / (Math.max(1, iconSize) * zoomFactorSum);
+            return Math.max(1.0, Math.min(targetZoom, maxSafeZoom));
+        }
+        return targetZoom;
     }
 
     readonly property real zoomSpanFactor: zoomEnabled
@@ -518,7 +533,13 @@ PlasmoidItem {
 
         onLauncherListChanged: {
             Plasmoid.configuration.launchers = launcherList;
+            tasks.modelRevision += 1;
         }
+
+        onRowsInserted: tasks.modelRevision += 1
+        onRowsRemoved: tasks.modelRevision += 1
+        onRowsMoved: tasks.modelRevision += 1
+        onModelReset: tasks.modelRevision += 1
 
         onGroupingAppIdBlacklistChanged: {
             Plasmoid.configuration.groupingAppIdBlacklist = groupingAppIdBlacklist;
@@ -675,6 +696,14 @@ PlasmoidItem {
         TaskManager.ActivityInfo {
             id: activityInfo
             readonly property string nullUuid: "00000000-0000-0000-0000-000000000000"
+
+            onCurrentActivityChanged: {
+                resetHoverTimer.stop();
+                tasks.hoveredTaskIndex = -1;
+                tasks.continuousHoverPosition = -1.0;
+                tasks.dockHoverProgress = 0.0;
+                tasks.modelRevision += 1;
+            }
         }
 
         Loader {
@@ -869,7 +898,17 @@ PlasmoidItem {
     readonly property bool supportsLaunchers: true
 
     function hasLauncher(url: url): bool {
-        return tasksModel.launcherPosition(url) !== -1;
+        // Touch reactive properties so bindings re-evaluate on launcher/activity changes
+        const _launchers = tasksModel.launcherList;
+        const currentAct = activityInfo.currentActivity;
+        if (tasksModel.launcherPosition(url) === -1) {
+            return false;
+        }
+        const acts = tasksModel.launcherActivities(url);
+        if (!acts || acts.length === 0) {
+            return true;
+        }
+        return acts.some(a => a === currentAct || a === activityInfo.nullUuid);
     }
 
     function addLauncher(url: url): void {
