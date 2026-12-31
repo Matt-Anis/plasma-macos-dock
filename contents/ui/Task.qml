@@ -701,21 +701,16 @@ PlasmaCore.ToolTipArea {
 
             onActiveChanged: {
                 if (active) {
-                    icon.grabToImage(result => {
-                        if (!dragHandler.active) {
-                            // BUG 466675 grabToImage is async, so avoid updating dragSource when active is false
-                            return;
-                        }
-                        setRequestedInhibitDnd(true);
-                        tasksRoot.dragSource = task;
-                        dragHelper.Drag.imageSource = result.url;
-                        dragHelper.Drag.mimeData = {
-                            "text/x-orgkdeplasmataskmanager_taskurl": backend.tryDecodeApplicationsUrl(model.LauncherUrlWithoutIcon).toString(),
-                            [model.MimeType]: model.MimeData,
-                            "application/x-orgkdeplasmataskmanager_taskbuttonitem": model.MimeData,
-                        };
-                        dragHelper.Drag.active = dragHandler.active;
-                    });
+                    task.hideImmediately();
+                    setRequestedInhibitDnd(true);
+                    tasksRoot.dragSource = task;
+                    dragHelper.Drag.imageSource = "";
+                    dragHelper.Drag.mimeData = {
+                        "text/x-orgkdeplasmataskmanager_taskurl": backend.tryDecodeApplicationsUrl(model.LauncherUrlWithoutIcon).toString(),
+                        [model.MimeType]: model.MimeData,
+                        "application/x-orgkdeplasmataskmanager_taskbuttonitem": model.MimeData,
+                    };
+                    dragHelper.Drag.active = true;
                 } else {
                     setRequestedInhibitDnd(false);
                     dragHelper.Drag.active = false;
