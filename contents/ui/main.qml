@@ -99,9 +99,6 @@ PlasmoidItem {
     readonly property int elevation: Plasmoid.configuration.elevation !== undefined
         ? Plasmoid.configuration.elevation
         : 8
-    readonly property bool autoAdjustPanelThickness: Plasmoid.configuration.autoAdjustPanelThickness !== undefined
-        ? Plasmoid.configuration.autoAdjustPanelThickness
-        : true
     readonly property int containerBackgroundType: Plasmoid.configuration.containerBackgroundType !== undefined
         ? Plasmoid.configuration.containerBackgroundType
         : 0

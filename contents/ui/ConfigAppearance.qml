@@ -43,7 +43,6 @@ KCMUtils.SimpleKCM {
     property real cfg_blurBrightness: Plasmoid.configuration.blurBrightness !== undefined ? Plasmoid.configuration.blurBrightness : 1.0
     property alias cfg_containerBorderWidth: containerBorderWidthSpinBox.value
     property color cfg_containerBorderColor: Plasmoid.configuration.containerBorderColor || "#38ffffff"
-    property alias cfg_autoAdjustPanelThickness: autoAdjustPanelThicknessCheckBox.checked
 
     onCfg_zoomMultiplierChanged: {
         zoomMultiplierSpinBox.value = Math.round(cfg_zoomMultiplier * 10);
@@ -68,7 +67,6 @@ KCMUtils.SimpleKCM {
     property bool cfg_tooltipControls
 
     // Legacy / fallback bindings to preserve config schema compatibility
-    property alias cfg_fill: fill.checked
     property alias cfg_maxStripes: maxStripes.value
     property alias cfg_forceStripes: forceStripes.checked
     property alias cfg_taskMaxWidth: taskMaxWidth.currentIndex
@@ -135,11 +133,6 @@ KCMUtils.SimpleKCM {
             to: 64
             stepSize: 1
             value: Plasmoid.configuration.verticalPadding !== undefined ? Plasmoid.configuration.verticalPadding : 8
-        }
-
-        QQC2.CheckBox {
-            id: fill
-            text: i18nc("@option:check section General", "Fill free space on panel")
         }
 
         // ==========================================
@@ -378,13 +371,6 @@ KCMUtils.SimpleKCM {
                     root.cfg_containerBorderColor = selectedColor;
                 }
             }
-        }
-
-        QQC2.CheckBox {
-            id: autoAdjustPanelThicknessCheckBox
-            Kirigami.FormData.label: i18nc("@label:checkbox", "Panel thickness:")
-            text: i18nc("@option:check", "Auto-adjust panel thickness to fit dock")
-            checked: Plasmoid.configuration.autoAdjustPanelThickness !== undefined ? Plasmoid.configuration.autoAdjustPanelThickness : true
         }
 
         // ==========================================
